@@ -51,6 +51,18 @@ def test_checks_bad_values_and_duplicates():
     assert list(r["status"]) == ["change", "duplicate", "error", "error"]
 
 
+def test_checks_lane_config_text():
+    snap = pd.DataFrame({"id": ["1", "2", "3"], "upc": ["N/1/GJ", "N/2/HR", "N/3/HR"],
+                         "length_km": ["93.210", "34.500", "50.860"], "lane_config": ["6L", "6L", "4L"],
+                         "number_of_lanes": ["", "", ""], "lane_length_km": ["", "", ""]})
+    upd = pd.DataFrame({"upc": ["N/1/GJ", "N/2/HR", "N/3/HR"], "lane_length_km": ["559", "199.99", "168.84"]})
+    r = checks.validate(checks.lookup(snap, upd)).set_index("upc")
+    assert r.loc["N/1/GJ", "expected_by_lane_config"] == 559.26 and r.loc["N/1/GJ", "note"] == ""   # rounded: ok
+    assert "not length_km x lanes (207.0)" in r.loc["N/2/HR", "note"]
+    assert "not length_km x lanes (203.44)" in r.loc["N/3/HR", "note"]
+    assert list(r["status"]) == ["change"] * 3
+
+
 def test_checks_overwrite_and_small_value():
     assert _validate([("N/3/HR", "80")]).loc["N/3/HR", "status"] == "error"
     r = _validate([("N/3/HR", "80")], allow_overwrite=True).loc["N/3/HR"]

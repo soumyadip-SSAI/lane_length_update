@@ -1,5 +1,6 @@
 """The pure checks (no DB): numbers, the expected lane length, matching the updates file to master_upc_project."""
 import math
+import re
 
 import pandas as pd
 
@@ -26,15 +27,24 @@ def norm_upc(series):
     return series.astype(str).str.strip().str.upper()
 
 
+def lanes_of(value):
+    """Number of lanes from a number or a text like '6L' / '4 Lane', or None."""
+    m = re.match(r"\s*(\d+(?:\.\d+)?)", str(value))
+    return float(m.group(1)) if m else None
+
+
 def expected(row):
-    """{name: length_km x lanes} for number_of_lanes and lane_config, where both are numbers > 0."""
+    """{name: length_km x lanes} for number_of_lanes and lane_config ('6L' = 6), where both are numbers > 0."""
     length = number(row.get("length_km", ""))
     out = {}
     for lanes_col in ("number_of_lanes", "lane_config"):
-        lanes = number(row.get(lanes_col, ""))
+        lanes = lanes_of(row.get(lanes_col, ""))
         if length and lanes and length > 0 and lanes > 0:
             out[lanes_col] = round(length * lanes, 3)
     return out
+
+
+TOLERANCE_KM = 0.5     # a value within 0.5 km of length_km x lanes counts as matching (rounded to whole km)
 
 
 def lookup(snapshot, updates):
@@ -92,7 +102,7 @@ def validate(table, allow_overwrite=False):
             exp = [e for e in (r["expected_by_number_of_lanes"], r["expected_by_lane_config"]) if e != ""]
             if length and value < length:
                 note.append(f"smaller than length_km {r['length_km']}")
-            if exp and not any(math.isclose(value, e, abs_tol=0.01) for e in exp):
+            if exp and not any(math.isclose(value, e, abs_tol=TOLERANCE_KM) for e in exp):
                 note.append("not length_km x lanes (" + " / ".join(str(e) for e in exp) + ")")
             if r[cur] != "" and not same_number(r[cur], r[new]):
                 note.append(f"replaces {r[cur]}")
